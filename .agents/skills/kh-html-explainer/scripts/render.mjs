@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import { link, lstat, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
 import MarkdownIt from 'markdown-it';
 import { initializePage } from './browser.mjs';
 import { renderConfirmation, renderConfirmationSpec } from './confirmation.mjs';
@@ -14,6 +15,7 @@ import { renderGantt } from './gantt.mjs';
 import { isMermaidGantt } from './gantt-input.mjs';
 import { mermaidKind, renderMermaid, validateMermaidSource } from './mermaid.mjs';
 import { renderTeamFlowchart } from './team-flowchart.mjs';
+import { readOverviewSvg } from './overview-svg.mjs';
 import { renderSequence } from './sequence.mjs';
 import { renderTree } from './tree.mjs';
 import { renderCallout, renderDiff } from './review-blocks.mjs';
@@ -165,7 +167,15 @@ function commentField(id) {
 </div>\n`;
 }
 
-async function render(source, offline) {
+function renderCard({ id, panelId, heading, body, widthClass = '', anchor = '' }) {
+  return `<section class="card${widthClass}" data-panel-id="${panelId}" aria-labelledby="${id}"${anchor}>
+<header class="card-header"><span class="card-id">${panelId}</span>
+${heading}${commentButton(id, `カード${panelId}`)}</header>
+<div class="card-body">${body}${commentField(id)}</div>
+</section>\n`;
+}
+
+async function render(source, offline, overview) {
   if (!source.trim() || source.includes('\0')) throw new Error('空の文書と NUL 文字は使用できません');
   const env = { diagramCount: 0, confirmationCount: 0, awsIcons: new Set(), mermaid: [] };
   const tokens = markdown.parse(source, env);
@@ -187,7 +197,8 @@ async function render(source, offline) {
 </div>\n` : '';
   const cards = sections.map(({ id, index }, position) => {
     const end = sections[position + 1]?.index ?? tokens.length;
-    const panelId = position < 26 ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[position] : `P${position + 1}`;
+    const panelIndex = position + (overview ? 1 : 0);
+    const panelId = panelIndex < 26 ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[panelIndex] : `P${panelIndex + 1}`;
     const body = tokens.slice(index + 3, end);
     const hasTable = body.some((token) => token.type === 'table_open');
     const hasAwsDiagram = body.some(token => token.type === 'fence'
@@ -203,11 +214,8 @@ async function render(source, offline) {
     const widthClass = isReferences ? ' card--references'
       : hasAwsDiagram ? ' card--aws' : hasWideDiagram ? ' card--wide' : hasTable ? ' card--table' : '';
     const anchor = isReferences ? ' id="references"' : '';
-    return `<section class="card${widthClass}" data-panel-id="${panelId}" aria-labelledby="${id}"${anchor}>
-<header class="card-header"><span class="card-id">${panelId}</span>
-${renderBlocks(tokens.slice(index, index + 3))}${commentButton(id, `カード${panelId}`)}</header>
-<div class="card-body">${renderBlocks(body)}${commentField(id)}</div>
-</section>\n`;
+    return renderCard({ id, panelId, widthClass, anchor,
+      heading: renderBlocks(tokens.slice(index, index + 3)), body: renderBlocks(body) });
   });
 
   let icons;
@@ -224,7 +232,14 @@ ${renderBlocks(tokens.slice(index, index + 3))}${commentButton(id, `カード${p
 <div class="scroll diagram-scroll" tabindex="0" role="region" aria-labelledby="diagram-${index}">${svg}</div>
 ${plots?.length ? chartValues(plots, unit, escape) : ''}</figure>`];
   }));
-  const article = (introduction + cards.join('')).replace(/<!--mermaid-(\d+)-->/g, (_, id) => figures.get(Number(id)));
+  const overviewCard = overview ? renderCard({
+    id: 'overview-heading', panelId: 'A', widthClass: ' card--overview',
+    heading: `<h2 id="overview-heading">${escape(overview.title)}</h2>`,
+    body: `<figure class="overview-figure">
+<div class="scroll" tabindex="0" role="region" aria-labelledby="overview-heading">${overview.svg}</div>
+</figure>\n`,
+  }) : '';
+  const article = (introduction + overviewCard + cards.join('')).replace(/<!--mermaid-(\d+)-->/g, (_, id) => figures.get(Number(id)));
   const html = `<!doctype html>
 <html lang="ja" data-html-explainer-mode="light">
 <head>
@@ -270,20 +285,20 @@ ${article}</article>
   return { html, warnings };
 }
 
-async function readSource(input) {
+async function readSource(input, limit = maxBytes, sizeError = '入力は1 MiBまでです') {
   const handle = await open(input, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const stat = await handle.stat();
     if (!stat.isFile()) throw new Error('入力は通常のファイルを指定してください');
-    if (stat.size > maxBytes) throw new Error('入力は1 MiBまでです');
-    const buffer = Buffer.alloc(maxBytes + 1);
+    if (stat.size > limit) throw new Error(sizeError);
+    const buffer = Buffer.alloc(limit + 1);
     let size = 0;
     while (size < buffer.length) {
       const { bytesRead } = await handle.read(buffer, size, buffer.length - size);
       if (!bytesRead) break;
       size += bytesRead;
     }
-    if (size > maxBytes) throw new Error('入力は1 MiBまでです');
+    if (size > limit) throw new Error(sizeError);
     return new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, size));
   } finally {
     await handle.close();
@@ -291,13 +306,16 @@ async function readSource(input) {
 }
 
 async function main(args) {
-  const usage = '使い方: node render.mjs [--offline] INPUT.md OUTPUT.html';
+  const usage = '使い方: node render.mjs [--offline] [--overview-svg FILE.svg] INPUT.md OUTPUT.html';
   if (args.length === 1 && args[0] === '--help') return console.log(usage);
-  const offline = args[0] === '--offline';
-  const paths = offline ? args.slice(1) : args;
+  const { values, positionals: paths } = parseArgs({ args, allowPositionals: true, options: {
+    offline: { type: 'boolean' }, 'overview-svg': { type: 'string' },
+  } });
+  const overviewPath = values['overview-svg'];
   const [input, output] = paths;
   if (paths.length !== 2 || extname(input).toLowerCase() !== '.md'
-    || extname(output).toLowerCase() !== '.html') throw new Error(usage);
+    || extname(output).toLowerCase() !== '.html'
+    || (overviewPath !== undefined && extname(overviewPath).toLowerCase() !== '.svg')) throw new Error(usage);
 
   const destination = resolve(output);
   const alreadyExists = await lstat(destination).catch(error => {
@@ -307,7 +325,9 @@ async function main(args) {
   const temporary = await mkdtemp(join(dirname(destination), '.explainer-'));
   let warnings;
   try {
-    const result = await render(await readSource(input), offline);
+    const source = await readSource(input);
+    const overview = overviewPath && await readOverviewSvg(await readSource(overviewPath, 64 * 1024, '概要図は64 KiBまでです'));
+    const result = await render(source, values.offline, overview);
     warnings = result.warnings;
     const staged = join(temporary, 'document.html');
     await writeFile(staged, result.html, { flag: 'wx', mode: 0o600 });

@@ -21,6 +21,32 @@ function fixture(t, content) {
   return { dir, run };
 }
 
+test('renders the supplied overview as card A before Mermaid details and preserves CSP', chromiumTests, (t) => {
+  const source = readFileSync(new URL('../examples/http-cache-overview.md', import.meta.url));
+  const { dir, run } = fixture(t, source);
+  const svg = join(dir, 'overview.svg');
+  const example = readFileSync(new URL('../examples/http-cache-overview.svg', import.meta.url), 'utf8');
+  writeFileSync(svg, example);
+  const flags = ['--offline', '--overview-svg', svg];
+  const rendered = run('overview.html', flags);
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const html = readFileSync(join(dir, 'overview.html'), 'utf8');
+  assert.match(html, /<section class="card card--overview" data-panel-id="A" aria-labelledby="overview-heading">\s*<header class="card-header"><span class="card-id">A<\/span>/);
+  assert.match(html, /<h2 id="overview-heading">保存済みの応答を使う二つの経路<\/h2>/);
+  assert.match(html, /aria-controls="comment-overview-heading" aria-expanded="false" aria-label="カードAにコメントを追加"/);
+  assert.match(html, /data-panel-id="B" aria-labelledby="section-1"/);
+  assert.match(html, /<figure class="overview-figure">[\s\S]*?<title id="overview-svg-title">保存済みの応答を使う二つの経路/);
+  assert.match(html, /class="overview-figure"[\s\S]*?<figure class="diagram mermaid-sequence">/);
+  assert.match(html, /marker-end="url\(#overview-svg-\d+\)"/);
+  assert.doesNotMatch(html.match(/<meta http-equiv="Content-Security-Policy"[^>]+>/)[0], /unsafe-inline|img-src/);
+
+  writeFileSync(svg, example.replace('</svg>', '<image href="https://example.org/image.png"/></svg>'));
+  const rejected = run('external.html', flags);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /概要図に使用できないSVG要素/);
+  assert.equal(existsSync(join(dir, 'external.html')), false);
+});
+
 test('renders both directions, the table, and a deterministic standalone document', chromiumTests, (t) => {
   const { dir, run } = fixture(t, sample);
   assert.equal(run().status, 0);
