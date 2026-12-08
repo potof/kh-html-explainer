@@ -53,12 +53,14 @@ test('renders both directions, the table, and a deterministic standalone documen
   assert.equal(run('again.html').status, 0);
   const html = readFileSync(join(dir, 'page.html'), 'utf8');
   assert.equal(html, readFileSync(join(dir, 'again.html'), 'utf8'));
-  assert.match(html, /<html lang="ja" data-html-explainer-mode="light">/);
+  assert.match(html, /<html lang="ja" data-html-explainer-mode="light" data-html-explainer-layout="single">/);
   assert.match(html, /<meta name="color-scheme" content="only light">/);
   assert.match(html, /color-scheme:\s*only light/);
   assert.doesNotMatch(html, /prefers-color-scheme/);
   assert.doesNotMatch(html, /<nav\b/);
   assert.match(html, /data-theme-choice="light" aria-pressed="true"/);
+  assert.match(html, /data-layout-choice="tile" aria-pressed="false">タイル<\/button>/);
+  assert.match(html, /data-layout-choice="single" aria-pressed="true">1列<\/button>/);
   assert.match(html, /id="collect-comments" aria-controls="agent-instructions" aria-expanded="false" disabled/);
   assert.equal((html.match(/<fieldset class="confirmation confirmation-form"/g) ?? []).length, 3);
   assert.match(html, /type="radio" name="confirmation-1"/);

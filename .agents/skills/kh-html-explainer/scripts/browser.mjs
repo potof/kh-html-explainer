@@ -10,6 +10,14 @@ export function initializePage() {
     });
   }
 
+  const layouts = document.querySelectorAll('[data-layout-choice]');
+  for (const button of layouts) {
+    button.addEventListener('click', () => {
+      document.documentElement.dataset.htmlExplainerLayout = button.dataset.layoutChoice;
+      for (const choice of layouts) choice.setAttribute('aria-pressed', String(choice === button));
+    });
+  }
+
   const sizes = [90, 100, 110, 120, 130];
   let selectedSize = sizes.indexOf(100);
   const fontButtons = document.querySelectorAll('[data-font-step]');

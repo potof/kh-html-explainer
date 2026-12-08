@@ -241,7 +241,7 @@ ${plots?.length ? chartValues(plots, unit, escape) : ''}</figure>`];
   }) : '';
   const article = (introduction + overviewCard + cards.join('')).replace(/<!--mermaid-(\d+)-->/g, (_, id) => figures.get(Number(id)));
   const html = `<!doctype html>
-<html lang="ja" data-html-explainer-mode="light">
+<html lang="ja" data-html-explainer-mode="light" data-html-explainer-layout="single">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
@@ -260,6 +260,10 @@ ${sprite}<main id="top" class="sheet">
 <div class="tool-group theme-switch" role="group" aria-label="表示テーマ">
 <button type="button" data-theme-choice="light" aria-pressed="true">ライト</button>
 <button type="button" data-theme-choice="dark" aria-pressed="false">ダーク</button>
+</div>
+<div class="tool-group" role="group" aria-label="カードの並び方">
+<button type="button" data-layout-choice="tile" aria-pressed="false">タイル</button>
+<button type="button" data-layout-choice="single" aria-pressed="true">1列</button>
 </div>
 <div class="tool-group" role="group" aria-label="文字サイズ">
 <button type="button" data-font-step="-1" aria-label="文字を小さく">A−</button>
