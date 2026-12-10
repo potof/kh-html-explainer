@@ -58,8 +58,12 @@ markdown.renderer.rules.link_close = (tokens, index) => {
   return '</span>';
 };
 
-markdown.renderer.rules.table_open = () =>
-  '<div class="scroll table-scroll" tabindex="0" role="region" aria-label="表">\n<table>\n';
+markdown.renderer.rules.table_open = (tokens, index) => {
+  const { meta } = tokens[index];
+  const comparison = meta?.comparison ? ' comparison-table' : '';
+  const columns = meta?.threeColumns ? ' comparison-table--three-columns' : '';
+  return `<div class="scroll table-scroll${comparison}${columns}" tabindex="0" role="region" aria-label="表">\n<table>\n`;
+};
 markdown.renderer.rules.table_close = () => '</table>\n</div>\n';
 for (const type of ['th_open', 'td_open']) {
   markdown.renderer.rules[type] = (tokens, index, options, env, renderer) => {

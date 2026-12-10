@@ -130,6 +130,8 @@ p, ul, ol { margin: 0 0 .5rem; }
 ul, ol { padding-inline-start: 1.25rem; }
 li + li { margin-top: .18rem; }
 li > :is(ul, ol) { margin: .18rem 0 0; }
+.named-list > li + li { margin-top: .55rem; }
+.list-item-detail { display: block; margin-top: .08rem; }
 .card {
   min-width: 0;
   border: 1px solid var(--line);
@@ -271,6 +273,34 @@ th, td { min-width: 8em; vertical-align: top; text-align: start; border-bottom: 
 th { padding: 6px 10px; color: var(--muted); font: .6875rem/1.3 var(--mono); }
 td { padding: 7px 10px; }
 tbody tr:nth-child(even) { background: var(--fill); }
+.comparison-table, .comparison-table + .callout { max-inline-size: 52rem; }
+.comparison-table table { font-size: .875rem; line-height: 1.4; }
+.comparison-table th {
+  padding: .45rem .65rem;
+  background: var(--fill);
+  color: var(--body-ink);
+  font: 600 .8125rem/1.4 var(--sans);
+}
+.comparison-table td { padding: .55rem .65rem; }
+.comparison-table tbody tr:nth-child(even) { background: transparent; }
+.comparison-table--three-columns table { table-layout: fixed; }
+.comparison-table--three-columns :is(th, td) { min-width: 0; }
+.comparison-table--three-columns th:nth-child(1) { width: 35%; }
+.comparison-table--three-columns th:nth-child(2) { width: 39%; }
+.comparison-table--three-columns th:nth-child(3) { width: 26%; }
+.comparison-reason { display: block; margin-top: .12rem; color: var(--muted); font-size: .8125rem; }
+.comparison-recommendation {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin-top: .18rem;
+  padding: .05rem .32rem;
+  border: 1px solid var(--line);
+  border-radius: .3rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+}
 .align-center { text-align: center; }
 .align-right { text-align: right; }
 .align-left { text-align: left; }
@@ -581,6 +611,9 @@ textarea {
   article { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .card--wide { grid-column: auto; }
   .diagram .diagram-scroll > svg { max-width: none; }
+}
+@media (max-width: 500px) {
+  .comparison-table :is(th, td) { padding-inline: .44rem; }
 }
 
 .card--aws { grid-column: 1 / -1; }

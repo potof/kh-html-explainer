@@ -471,6 +471,36 @@ test('renders opt-in Markdown sections with the original components and leaves o
   assert.doesNotMatch(html, /<img\b/);
 });
 
+test('separates comparison ratings and named list descriptions using standard Markdown', (t) => {
+  const source = [
+    '## 方式の比較', '', '| 方式 | 可否 | 負荷 |', '| --- | :---: | --- |',
+    '| **併用（第一候補）** | **○ 対応**（`MCP`経由） | **中**（追加設定） |',
+    '| 標準 | **× 非対応** | **低**（標準設定） |',
+    '| 内製 | **△ 条件付き**（& <img src=x>） | **高**（新規実装） |',
+    '| 確認中 | **未確認** | **高**（条件A）と（条件B） |', '',
+    '## 確認項目', '', '- **起動** — `手動` で開始する。',
+    '  - **詳細** — ネストした項目', '- **権限** — <img src=x>を検証する。', '- 通常の項目', '',
+    '1. **操作** — 順番に進める。', '', '| 名前 | 説明 |', '| --- | --- |',
+    '| **設定** | 通常の表 |',
+  ].join('\n');
+  const { dir, run } = fixture(t, source);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const html = readFileSync(join(dir, 'page.html'), 'utf8');
+  assert.equal((html.match(/class="scroll table-scroll comparison-table comparison-table--three-columns"/g) ?? []).length, 1);
+  assert.match(html, /<th class="align-center" scope="col">可否<\/th>/);
+  assert.match(html, /<strong>併用<\/strong> <span class="comparison-recommendation">第一候補<\/span>/);
+  assert.match(html, /<strong>○ 対応<\/strong> <span class="comparison-reason"><code>MCP<\/code>経由<\/span>/);
+  assert.match(html, /<strong>△ 条件付き<\/strong> <span class="comparison-reason">&amp; &lt;img src=x&gt;<\/span>/);
+  assert.match(html, /<strong>高<\/strong>（条件A）と（条件B）/);
+  assert.match(html, /<ul class="named-list">\s*<li><strong>起動<\/strong> <span class="list-item-detail"><code>手動<\/code> で開始する。<\/span>/);
+  assert.match(html, /<li><strong>権限<\/strong> <span class="list-item-detail">&lt;img src=x&gt;を検証する。<\/span><\/li>/);
+  assert.match(html, /<li><strong>詳細<\/strong> — ネストした項目<\/li>/);
+  assert.match(html, /<li><strong>操作<\/strong> — 順番に進める。<\/li>/);
+  assert.match(html, /class="scroll table-scroll"[^>]*>\s*<table>[\s\S]*?<td>通常の表<\/td>/);
+  assert.doesNotMatch(html, /<img\b/);
+});
+
 test('renders Mermaid sequences with numbers, state and ER diagrams, and a chart with its data', chromiumTests, (t) => {
   const source = readFileSync(new URL('../examples/portable-components.md', import.meta.url));
   const { dir, run } = fixture(t, source);
