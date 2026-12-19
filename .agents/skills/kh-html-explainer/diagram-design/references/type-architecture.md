@@ -58,17 +58,17 @@ Group 2+ nodes that serve the same tier or trust boundary with a zone rect — d
 ```svg
 <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8"
       fill="{ink @ 0.02}" stroke="{ink @ 0.10}" stroke-width="0.8"/>
-<rect x="{label_x}" y="{y+4}" width="{label_w}" height="12" rx="2" fill="{paper}"/>
-<text x="{label_cx}" y="{y+13}" fill="{soft}" font-size="7"
-      font-family="{eyebrow}" text-anchor="middle" letter-spacing="0.14em">LAYER</text>
+<rect x="{label_x}" y="{y+4}" width="{label_w}" height="22" rx="2" fill="{paper}"/>
+<text x="{label_cx}" y="{y+20}" fill="#466078" font-size="14"
+      text-anchor="middle">LAYER</text>
 ```
 
 Rules:
-- Leave 12–16px above the first enclosed node — the eyebrow label sits in this margin.
+- Leave 32px above the first enclosed node for the boundary label.
 - Zone fill: `ink @ 0.02` (2% ink wash). Any stronger competes with node fills.
-- **Zone label: `soft`, never ink at an opacity.** A zone eyebrow is a boundary label, and `soft` is the boundary-label role in [`style-guide.md`](style-guide.md). An opacity such as `ink @ 0.40` composites differently on every `paper`; on a light warm paper it falls near 2.2:1, unreadable at 7px. The role carries its own contrast contract under any skin.
+- Use a solid, readable color such as `#466078` for labels on a light background.
 - Max 3 **flat** zones per diagram. More and it reads like a swimlane (use that type instead). Nested administrative and traffic scopes under **Containment** below are not this cap — they nest, so the cap is sibling traffic scopes at one level.
-- Dark mode: the roles invert with the skin, so nothing is swapped by hand. Take `ink`, `soft`, and `paper` from the dark column in [`style-guide.md`](style-guide.md); opacities stay the same.
+- Use the local template palette for automatic light and dark colors. Custom palettes keep their original canvas.
 
 ## Containment
 

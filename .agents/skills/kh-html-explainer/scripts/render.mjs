@@ -15,7 +15,9 @@ import { renderGantt } from './gantt.mjs';
 import { isMermaidGantt } from './gantt-input.mjs';
 import { mermaidKind, renderMermaid, validateMermaidSource } from './mermaid.mjs';
 import { renderTeamFlowchart } from './team-flowchart.mjs';
-import { readOverviewSvg } from './overview-svg.mjs';
+import { readDiagrams } from './overview-svg.mjs';
+import { renderOverviewFlow } from './overview-flow.mjs';
+import { checkReading } from './reading-check.mjs';
 import { renderSequence } from './sequence.mjs';
 import { renderTree } from './tree.mjs';
 import { renderCallout, renderDiff } from './review-blocks.mjs';
@@ -146,7 +148,8 @@ markdown.renderer.rules.fence = (tokens, index, options, env, renderer) => {
     const diagramIndex = ++env.diagramCount;
     if (kind) {
       validateMermaidSource(token.content);
-      env.mermaid.push({ source: token.content, kind, index: diagramIndex, line: token.map[0] + 1 });
+      env.mermaid.push({ source: token.content, kind, index: diagramIndex, line: token.map[0] + 1,
+        overview: token === env.overviewToken });
       return `<!--mermaid-${diagramIndex}-->\n`;
     }
     return renderGraphic(token.content, diagramIndex, escape, env.awsIcons);
@@ -175,11 +178,25 @@ function renderCard({ id, panelId, heading, body, widthClass = '', anchor = '' }
   return `<section class="card${widthClass}" data-panel-id="${panelId}" aria-labelledby="${id}"${anchor}>
 <header class="card-header"><span class="card-id">${panelId}</span>
 ${heading}${commentButton(id, `カード${panelId}`)}</header>
-<div class="card-body">${body}${commentField(id)}</div>
+<div class="card-body">${commentField(id)}${body}</div>
 </section>\n`;
 }
 
-async function render(source, offline, overview) {
+function detailFigure(detail) {
+  if (!detail) return '';
+  return `<figure class="detail-figure">
+<figcaption id="detail-heading">${escape(detail.title)}</figcaption>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="detail-heading">${detail.svg}</div>
+</figure>\n`;
+}
+
+function relatedLinks(sections) {
+  const links = sections.filter(({ name }) => name && name !== '参考リンク').slice(0, 2)
+    .map(({ id, name }) => `<a href="#${id}">${escape(name)}<span aria-hidden="true">↓</span></a>`);
+  return links.length ? `<div class="overview-links">${links.join('')}</div>\n` : '';
+}
+
+async function render(source, offline, { overview, detail }) {
   if (!source.trim() || source.includes('\0')) throw new Error('空の文書と NUL 文字は使用できません');
   const env = { diagramCount: 0, confirmationCount: 0, awsIcons: new Set(), mermaid: [] };
   const tokens = markdown.parse(source, env);
@@ -191,8 +208,20 @@ async function render(source, offline, overview) {
     if (token.type !== 'heading_open' || token.level !== 0 || token.tag !== 'h2') continue;
     const id = `section-${sections.length + 1}`;
     token.attrSet('id', id);
-    sections.push({ id, index });
+    sections.push({ id, index, name: inlineText(tokens[index + 1]).trim() });
   }
+
+  const first = sections[0];
+  const graphic = first && tokens[first.index + 3];
+  if (!overview && graphic?.type === 'fence' && graphic.info.trim() === 'mermaid' && mermaidKind(graphic.content)
+    && (detail || /^(概要図|全体像|全体の流れ|overview)($|[\s：:—])/i.test(first.name)
+      || /^\s*accTitle:\s*(概要図|全体像|overview)\s*$/im.test(graphic.content))) {
+    env.overviewToken = graphic;
+  }
+  if (detail && !overview && !env.overviewToken) {
+    throw new Error('--detail-svg には最初の ## 直後のMermaid図または --overview-svg が必要です');
+  }
+  const overviewId = overview ? 'overview-heading' : env.overviewToken ? first.id : null;
 
   const renderBlocks = (blocks) => markdown.renderer.render(blocks, markdown.options, env);
   const intro = tokens.slice(0, sections[0]?.index ?? tokens.length);
@@ -214,7 +243,13 @@ async function render(source, offline, overview) {
         || (type === 'mermaid' && mermaidKind(token.content) !== undefined)
         || (['diagram', 'state'].includes(type) && /"direction"\s*:\s*"LR"/.test(token.content));
     });
-    const isReferences = position === sections.length - 1 && inlineText(tokens[index + 1]).trim() === '参考リンク';
+    const isReferences = position === sections.length - 1 && sections[position].name === '参考リンク';
+    if (id === overviewId) {
+      const content = renderBlocks(body.slice(0, 1)) + detailFigure(detail)
+        + renderBlocks(body.slice(1)) + relatedLinks(sections.slice(1));
+      return renderCard({ id, panelId, widthClass: ' card--overview',
+        heading: renderBlocks(tokens.slice(index, index + 3)), body: content });
+    }
     const widthClass = isReferences ? ' card--references'
       : hasAwsDiagram ? ' card--aws' : hasWideDiagram ? ' card--wide' : hasTable ? ' card--table' : '';
     const anchor = isReferences ? ' id="references"' : '';
@@ -223,12 +258,13 @@ async function render(source, offline, overview) {
   });
 
   let icons;
-  const diagrams = await renderMermaid(env.mermaid, async ids => {
-    icons = await loadAwsIcons(new Set([...env.awsIcons, ...ids]), offline);
+  const diagrams = await renderMermaid(env.mermaid, async (ids, cachedOnly) => {
+    icons = await loadAwsIcons(new Set([...env.awsIcons, ...ids]), offline || cachedOnly);
     return icons;
   });
   const sprite = renderAwsIconSprite(icons ?? await loadAwsIcons(env.awsIcons, offline));
-  const figures = new Map(diagrams.map(({ index, aws, team, title, kind, svg, plots, unit }) => {
+  const figures = new Map(diagrams.map(({ index, aws, team, overview: flow, title, kind, svg, plots, unit }) => {
+    if (flow) return [index, renderOverviewFlow(flow, index, escape)];
     if (team) return [index, renderTeamFlowchart(team, index, escape)];
     if (aws) return [index, renderAwsGraph(aws, index, escape)];
     return [index, `<figure class="diagram mermaid-${kind}">
@@ -241,7 +277,7 @@ ${plots?.length ? chartValues(plots, unit, escape) : ''}</figure>`];
     heading: `<h2 id="overview-heading">${escape(overview.title)}</h2>`,
     body: `<figure class="overview-figure">
 <div class="scroll" tabindex="0" role="region" aria-labelledby="overview-heading">${overview.svg}</div>
-</figure>\n`,
+</figure>\n` + detailFigure(detail) + relatedLinks(sections),
   }) : '';
   const article = (introduction + overviewCard + cards.join('')).replace(/<!--mermaid-(\d+)-->/g, (_, id) => figures.get(Number(id)));
   const html = `<!doctype html>
@@ -251,7 +287,7 @@ ${plots?.length ? chartValues(plots, unit, escape) : ''}</figure>`];
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="theme-color" content="#fafafa">
+<meta name="theme-color" content="#f6f7f8">
 <meta name="format-detection" content="telephone=no">
 <title>${escape(title)}</title>
 <style>${css}</style>
@@ -261,6 +297,12 @@ ${sprite}<main id="top" class="sheet">
 <header class="document-header">
 <h1>${escape(title)}</h1>
 <div class="document-tools" data-enhanced hidden>
+${overviewId ? `<a class="overview-back" href="#${overviewId}" hidden><span aria-hidden="true">↑</span> 概要図</a>` : ''}
+<button type="button" id="toggle-paragraph-review" aria-pressed="false" hidden aria-label="段落に注記" title="段落に注記">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M9 15l1-4L18 3a2.1 2.1 0 0 1 3 3l-8 8-4 1Z"/></svg>注記</button>
+<button type="button" id="display-toggle" aria-controls="display-panel" aria-expanded="false">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>表示</button>
+<div id="display-panel" hidden>
 <div class="tool-group theme-switch" role="group" aria-label="表示テーマ">
 <button type="button" data-theme-choice="light" aria-pressed="true">ライト</button>
 <button type="button" data-theme-choice="dark" aria-pressed="false">ダーク</button>
@@ -271,21 +313,28 @@ ${sprite}<main id="top" class="sheet">
 </div>
 <div class="tool-group" role="group" aria-label="文字サイズ">
 <button type="button" data-font-step="-1" aria-label="文字を小さく">A−</button>
+<span id="font-size-status" role="status">100%</span>
 <button type="button" data-font-step="1" aria-label="文字を大きく">A＋</button>
-<span class="visually-hidden" id="font-size-status" role="status"></span>
 </div>
-<button type="button" id="toggle-paragraph-review" aria-pressed="false" hidden>段落に注記</button>
-<button type="button" id="collect-comments" aria-controls="agent-instructions" aria-expanded="false" disabled>指示文を生成</button>
 </div>
-</header>
+<button type="button" id="collect-comments" aria-controls="agent-instructions" aria-expanded="false" disabled hidden>指示文を生成</button>
+</div>
 <div class="card instructions" id="agent-instructions" hidden>
-<label>AI Agent向け指示文<textarea id="instructions-text" rows="6" readonly></textarea></label>
+<button type="button" id="dismiss-instructions" aria-label="指示文を閉じる">×</button>
+<label>AI Agent向け指示文<textarea id="instructions-text" rows="10" readonly></textarea></label>
 <button type="button" id="copy-instructions">指示文をコピー</button>
 <span id="comment-status" role="status"></span>
 </div>
+</header>
 <article>
 ${article}</article>
 </main>
+<dialog id="diagram-viewer" aria-labelledby="viewer-title">
+<header><h2 id="viewer-title"></h2>
+<button type="button" id="viewer-zoom" aria-pressed="false">拡大</button>
+<button type="button" id="viewer-close" aria-label="図を閉じる">×</button></header>
+<div id="viewer-body"></div>
+</dialog>
 <script>${script}</script>
 </body>
 </html>
@@ -314,16 +363,18 @@ async function readSource(input, limit = maxBytes, sizeError = '入力は1 MiB�
 }
 
 async function main(args) {
-  const usage = '使い方: node render.mjs [--offline] [--overview-svg FILE.svg] INPUT.md OUTPUT.html';
+  const usage = '使い方: node render.mjs [--offline] [--check] [--overview-svg FILE.svg] [--detail-svg FILE.svg] INPUT.md OUTPUT.html';
   if (args.length === 1 && args[0] === '--help') return console.log(usage);
   const { values, positionals: paths } = parseArgs({ args, allowPositionals: true, options: {
-    offline: { type: 'boolean' }, 'overview-svg': { type: 'string' },
+    offline: { type: 'boolean' }, check: { type: 'boolean' },
+    'overview-svg': { type: 'string' }, 'detail-svg': { type: 'string' },
   } });
   const overviewPath = values['overview-svg'];
+  const detailPath = values['detail-svg'];
   const [input, output] = paths;
   if (paths.length !== 2 || extname(input).toLowerCase() !== '.md'
     || extname(output).toLowerCase() !== '.html'
-    || (overviewPath !== undefined && extname(overviewPath).toLowerCase() !== '.svg')) throw new Error(usage);
+    || [overviewPath, detailPath].some(path => path !== undefined && extname(path).toLowerCase() !== '.svg')) throw new Error(usage);
 
   const destination = resolve(output);
   const alreadyExists = await lstat(destination).catch(error => {
@@ -334,9 +385,11 @@ async function main(args) {
   let warnings;
   try {
     const source = await readSource(input);
-    const overview = overviewPath && await readOverviewSvg(await readSource(overviewPath, 64 * 1024, '概要図は64 KiBまでです'));
-    const result = await render(source, values.offline, overview);
+    const overview = overviewPath && await readSource(overviewPath, 64 * 1024, '概要図は64 KiBまでです');
+    const detail = detailPath && await readSource(detailPath, 64 * 1024, '詳細図は64 KiBまでです');
+    const result = await render(source, values.offline, await readDiagrams(overview, detail));
     warnings = result.warnings;
+    if (values.check) warnings.push(...await checkReading(result.html));
     const staged = join(temporary, 'document.html');
     await writeFile(staged, result.html, { flag: 'wx', mode: 0o600 });
     await link(staged, destination);

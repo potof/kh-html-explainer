@@ -6,6 +6,7 @@ import { withOfflineChromium } from './mermaid-chromium.mjs';
 import { inspectDiagrams, exportDiagrams } from './mermaid-svg.mjs';
 import { awsFlowchartFromMermaid } from './aws-flowchart.mjs';
 import { teamFlowchartFromMermaid } from './team-flowchart.mjs';
+import { overviewFromMermaid } from './overview-flow.mjs';
 
 export function mermaidKind(source) {
   const first = source.split('\n').map(line => line.trim()).find(line => line && !line.startsWith('%%'));
@@ -99,13 +100,21 @@ export async function renderMermaid(jobs, loadIcons) {
     const boxed = [];
     const ids = new Set();
     for (const job of parsed) {
+      if (job.overview) {
+        const overview = overviewFromMermaid(job);
+        if (overview) {
+          boxed.push({ index: job.index, overview });
+          continue;
+        }
+      }
       for (const id of Object.values(job.icons)) ids.add(id);
       const team = teamFlowchartFromMermaid(job);
       if (team) {
         boxed.push({ index: job.index, team });
         continue;
       }
-      const aws = awsFlowchartFromMermaid(job);
+      // A service name in a summary must never trigger a download.
+      const aws = !job.overview && awsFlowchartFromMermaid(job);
       if (!aws) {
         native.push(job);
         continue;
@@ -113,7 +122,8 @@ export async function renderMermaid(jobs, loadIcons) {
       boxed.push({ index: job.index, aws });
       for (const { icon } of aws.entries.values()) if (icon) ids.add(icon);
     }
-    const icons = await loadIcons(ids);
+    const cachedOnly = parsed.some(job => job.overview && Object.keys(job.icons).length);
+    const icons = await loadIcons(ids, cachedOnly);
     if (!native.length) return boxed;
     const nativeIds = new Set(native.flatMap(job => Object.values(job.icons)));
     const pack = Object.fromEntries([...nativeIds].map(id => {

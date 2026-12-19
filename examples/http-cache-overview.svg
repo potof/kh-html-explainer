@@ -1,32 +1,39 @@
-<svg viewBox="0 0 832 390" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="cache-title cache-desc">
+<svg viewBox="0 0 960 282" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="cache-title cache-desc">
   <title id="cache-title">保存済みの応答を使う二つの経路</title>
-  <desc id="cache-desc">新鮮で再利用できる場合は即時に返す。再検証が必要なら条件付きGETを送り、304では保存済み本文を使い、200では新しい本文とタグを受け取る。</desc>
+  <desc id="cache-desc">再利用できればそのまま返す。再検証が必要な場合は条件付きGETを送り、304では保存済み本文、200では新しい本文を返す。</desc>
   <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
-    <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#526e84"/></marker>
+    <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#087462"/></marker>
   </defs>
-  <rect width="100%" height="100%" fill="#f5f5f5"/>
-  <path d="M220 168H235Q243 168 243 160V88Q243 80 251 80H284" fill="none" stroke="#bf4520" stroke-width="1.8" marker-end="url(#arrow-accent)"/>
-  <path d="M220 203H245Q253 203 253 211V248Q253 256 261 256H284" fill="none" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <path d="M524 232H544Q552 232 552 224V215Q552 207 560 207H601" fill="none" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <path d="M524 280H557Q565 280 565 288V320Q565 328 573 328H601" fill="none" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <rect x="28" y="144" width="192" height="82" rx="6" fill="#ffffff" stroke="#aeb5be"/>
-  <rect x="284" y="36" width="520" height="88" rx="6" fill="#faeae3" stroke="#d98569"/>
-  <rect x="284" y="208" width="240" height="96" rx="6" fill="#ffffff" stroke="#aeb5be"/>
-  <rect x="601" y="170" width="203" height="74" rx="6" fill="#ffffff" stroke="#aeb5be"/>
-  <rect x="601" y="291" width="203" height="74" rx="6" fill="#ffffff" stroke="#aeb5be"/>
-  <g fill="#2d3142">
-    <text x="44" y="180" font-size="21" font-weight="700">保存済みの応答</text>
-    <text x="44" y="206" font-size="16" fill="#4f5d75">本文と ETag</text>
-    <text x="304" y="69" font-size="17" fill="#854125">新鮮で再利用できる</text>
-    <text x="304" y="104" font-size="25" font-weight="700">その場で再利用</text>
-    <text x="780" y="96" font-size="16" text-anchor="end" fill="#854125">オリジンへの往復なし</text>
-    <text x="304" y="234" font-size="16" fill="#4f5d75">再検証が必要</text>
-    <text x="304" y="261" font-size="22" font-weight="700">条件付き GET</text>
-    <text x="304" y="286" font-size="16" font-family="monospace" fill="#4f5d75">If-None-Match</text>
-    <text x="618" y="201" font-size="20" font-weight="700">304  変更なし</text>
-    <text x="618" y="226" font-size="16" fill="#4f5d75">保存済み本文を使う</text>
-    <text x="618" y="322" font-size="20" font-weight="700">200  変更あり</text>
-    <text x="618" y="347" font-size="16" fill="#4f5d75">新しい本文とタグを取得</text>
+  <rect x="1" y="1" width="958" height="280" rx="12" fill="#f5f7f9" stroke="#d9e2e9"/>
+  <path d="M216 120H243Q251 120 251 112V64Q251 56 259 56H300" fill="none" stroke="#087462" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+  <path d="M216 162H243Q251 162 251 170V181Q251 189 259 189H300" fill="none" stroke="#526e84" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M550 164H589Q597 164 597 156V155Q597 147 605 147H644" fill="none" stroke="#526e84" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M550 214H589Q597 214 597 222V223Q597 231 605 231H644" fill="none" stroke="#526e84" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="20" y="86" width="196" height="110" rx="10" fill="#ffffff" stroke="#adc0d0"/>
+  <rect x="300" y="18" width="640" height="76" rx="10" fill="#e8f6f1" stroke="#63af9b"/>
+  <rect x="300" y="136" width="250" height="106" rx="10" fill="#ffffff" stroke="#adc0d0"/>
+  <rect x="644" y="114" width="296" height="66" rx="10" fill="#ffffff" stroke="#adc0d0"/>
+  <rect x="644" y="198" width="296" height="66" rx="10" fill="#ffffff" stroke="#adc0d0"/>
+  <g aria-hidden="true" stroke="#385c76" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path transform="translate(106 99)" d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/>
+    <path transform="translate(324 44)" d="M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0M8 12l3 3 5-6" stroke="#087462"/>
+    <path transform="translate(320 176)" d="M4 8a9 9 0 0 1 16-1l1 2m0-6v6h-6M20 16a9 9 0 0 1-16 1l-1-2m0 6v-6h6"/>
+  </g>
+  <g fill="#25394b" text-anchor="middle">
+    <text x="118" y="149" font-size="18" font-weight="600">保存済みの応答</text>
+    <text x="118" y="174" font-size="15" fill="#466078">本文と ETag</text>
+  </g>
+  <g fill="#25394b">
+    <text x="364" y="48" font-size="14" fill="#086654">そのまま再利用できる</text>
+    <text x="364" y="74" font-size="18" font-weight="600">保存済みの本文を返す</text>
+    <text x="912" y="62" font-size="16" text-anchor="end" fill="#086654">オリジンへの通信なし</text>
+    <text x="358" y="165" font-size="14" fill="#466078">再検証が必要</text>
+    <text x="358" y="195" font-size="18" font-weight="600">条件付き GET</text>
+    <text x="358" y="220" font-size="15" font-family="monospace" fill="#466078">If-None-Match</text>
+    <text x="664" y="141" font-size="17" font-weight="600">304　変更なし</text>
+    <text x="664" y="164" font-size="15" fill="#466078">保存済みの本文を返す</text>
+    <text x="664" y="225" font-size="17" font-weight="600">200　変更あり</text>
+    <text x="664" y="248" font-size="15" fill="#466078">新しい本文と ETag を受け取る</text>
   </g>
 </svg>

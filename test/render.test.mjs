@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { withOfflineChromium } from '../.agents/skills/kh-html-explainer/scripts/mermaid-chromium.mjs';
 
 const cli = fileURLToPath(new URL('../.agents/skills/kh-html-explainer/dist/render.mjs', import.meta.url));
 const sample = readFileSync(new URL('../examples/http-cache-validation.md', import.meta.url));
@@ -45,6 +46,137 @@ test('renders the supplied overview as card A before Mermaid details and preserv
   assert.equal(rejected.status, 1);
   assert.match(rejected.stderr, /概要図に使用できないSVG要素/);
   assert.equal(existsSync(join(dir, 'external.html')), false);
+});
+
+test('renders a local icon overview and visible, zoomable detail on a laptop', chromiumTests, async t => {
+  const source = readFileSync(new URL('../examples/http-cache-flow.md', import.meta.url));
+  const detail = fileURLToPath(new URL('../examples/http-cache-overview.svg', import.meta.url));
+  const { dir, run } = fixture(t, source);
+  const result = run('page.html', ['--offline', '--check', '--detail-svg', detail]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  const html = readFileSync(join(dir, 'page.html'), 'utf8');
+  const card = html.match(/<section class="card card--overview" data-panel-id="A"[\s\S]*?<\/section>/)[0];
+  assert.equal((card.match(/<svg class="flow-icon"/g) ?? []).length, 4);
+  assert.match(card, /class="overview-flow"[\s\S]*?class="detail-figure"[\s\S]*?class="overview-links"/);
+  assert.match(card, /<a href="#section-2">/);
+  assert.match(card, /<a href="#section-3">/);
+  assert.doesNotMatch(card, /<details\b|href="#section-4"|<image\b|<use\b|\bsrc=/);
+  assert.match(html, /class="overview-back" href="#section-1" hidden/);
+  assert.match(html, /data-panel-id="B" aria-labelledby="section-2"/);
+  await withOfflineChromium(async (evaluate, viewport) => {
+    await viewport(1366, 768);
+    const initial = await evaluate(`(async () => {
+      await document.fonts.ready;
+      const detail = document.querySelector('.detail-figure svg').getBoundingClientRect();
+      return {
+        fits: document.documentElement.scrollWidth <= innerWidth,
+        detailVisible: detail.height > 200 && detail.top >= 0 && detail.bottom <= innerHeight,
+        commentsHidden: document.querySelector('#collect-comments').hidden,
+        displayHidden: document.querySelector('#display-panel').hidden,
+        iconVisible: document.querySelector('.flow-icon').clientWidth > 0,
+      };
+    })()`);
+    assert.deepEqual(initial, { fits: true, detailVisible: true, commentsHidden: true, displayHidden: true, iconVisible: true });
+    await viewport(1280, 720);
+    assert.ok(await evaluate("document.querySelector('.overview-links').getBoundingClientRect().bottom <= innerHeight"));
+    const actions = await evaluate(`(async () => {
+      const get = selector => document.querySelector(selector);
+      const detail = get('.detail-figure svg');
+      const canvas = detail.querySelector('rect');
+      const day = getComputedStyle(canvas).fill;
+      const viewer = get('#diagram-viewer');
+      get('.expand-diagram').click();
+      const opened = viewer.open && get('#viewer-body svg') === detail;
+      get('#viewer-zoom').click();
+      const zoomed = detail.clientWidth > get('#viewer-body .scroll').clientWidth;
+      const closed = new Promise(resolve => viewer.addEventListener('close', () => resolve(), { once: true }));
+      get('#viewer-close').click();
+      await closed;
+      get('#display-toggle').click();
+      get('[data-theme-choice="dark"]').click();
+      const comment = get('#comment-section-2 textarea');
+      comment.value = '要検証';
+      comment.dispatchEvent(new Event('input'));
+      const count = get('#collect-comments').textContent;
+      get('#collect-comments').click();
+      const preview = !get('#agent-instructions').hidden && get('#instructions-text').value.includes('要検証');
+      get('#collect-comments').click();
+      return {
+        opened, zoomed, restored: get('.detail-figure svg') === detail,
+        mode: document.documentElement.dataset.htmlExplainerMode, count, preview,
+        canvasSwitched: day !== getComputedStyle(canvas).fill,
+        previewClosed: get('#agent-instructions').hidden, displayClosed: get('#display-panel').hidden,
+      };
+    })()`);
+    assert.deepEqual(actions, {
+      opened: true, zoomed: true, restored: true, mode: 'dark', count: '指示文 1',
+      preview: true, previewClosed: true, displayClosed: true, canvasSwitched: true,
+    });
+  }, html);
+});
+
+test('preserves a branching overview and keeps ordinary Mermaid figures in order', chromiumTests, t => {
+  const { dir, run } = fixture(t, [
+    '## 概要図', '', '```mermaid', 'flowchart LR', 'A[手動] --> B[CloudWatch Logs]', 'A --> C[監視]', '```',
+    '', '```mermaid', 'sequenceDiagram', 'A->>B: 調査依頼', '```', '', '## 次の手順', '',
+    '```mermaid', 'flowchart LR', 'X[担当者] --> Y[承認]', '```',
+  ].join('\n'));
+  const result = run('page.html', ['--offline']);
+  assert.equal(result.status, 0, result.stderr);
+  const html = readFileSync(join(dir, 'page.html'), 'utf8');
+  assert.doesNotMatch(html, /<figure class="overview-flow"/);
+  const overview = html.match(/<figure class="diagram mermaid-flowchart">([\s\S]*?)<\/figure>/)[1];
+  const labels = [...overview.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)]
+    .map(match => match[1].replace(/<[^>]*>/g, '').trim()).filter(Boolean);
+  assert.deepEqual(labels.sort(), ['手動', 'CloudWatch Logs', '監視'].sort());
+  assert.match(html, /<figure class="diagram mermaid-sequence">[\s\S]*class="overview-links"[\s\S]*<figure class="diagram mermaid-flowchart">/);
+});
+
+test('namespaces the two SVGs independently and reports readability problems without modifying text', chromiumTests, t => {
+  const { dir, run } = fixture(t, '## 判断\n\n必要に応じて申請記録を再確認します。\n\n- 必要に応じて申請記録を再確認します。');
+  const file = join(dir, 'small.svg');
+  writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 100">'
+    + '<title>確認</title><desc>確認経路</desc><defs><marker id="arrow"><path d="M0 0L3 3"/></marker></defs>'
+    + '<path stroke="#ab2147" d="M0 0H10" marker-end="url(#arrow)"/>'
+    + '<text fill="#25394b" font-size="8" x="499" y="20">申請者</text></svg>');
+  const result = run('page.html', ['--offline', '--check', '--overview-svg', file, '--detail-svg', file]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Markdown 3行目 \[判断条件\]/);
+  assert.match(result.stderr, /カードBのリスト \[重複\]/);
+  assert.match(result.stderr, /12px未満/);
+  assert.match(result.stderr, /入口と結果/);
+  assert.match(result.stderr, /詳細図.*はみ出し/);
+  const html = readFileSync(join(dir, 'page.html'), 'utf8');
+  for (const name of ['overview', 'detail']) {
+    assert.ok(html.includes('id="' + name + '-svg-0"'));
+    assert.ok(html.includes('marker-end="url(#' + name + '-svg-0)"'));
+  }
+  assert.equal(html.split('必要に応じて申請記録を再確認します。').length, 3);
+  assert.doesNotMatch(html, /<svg[^>]*class="theme-graphic"/);
+  assert.match(html, /stroke="#ab2147"/);
+  assert.match(html, /class="overview-back" href="#overview-heading"/);
+});
+
+test('rejects unsafe detail graphics and orphan details before writing output', chromiumTests, t => {
+  const { dir, run } = fixture(t, '## 単独の本文\n\n本文のみ。');
+  const file = join(dir, 'detail.svg');
+  const base = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><title>詳細</title><desc>経路</desc></svg>';
+  for (const [source, error] of [
+    [base, /--detail-svg には/],
+    ['<!DOCTYPE svg>' + base, /DOCTYPE/],
+    [base.replace('<svg ', '<svg onload="alert(1)" '), /詳細図に使用できないSVG属性/],
+    [base.replace('</svg>', '<path fill="var(--untrusted)"/></svg>'), /詳細図に使用できないSVG属性/],
+    [base.replace('</svg>', '<image href="https:\/\/example.org/icon.svg"/></svg>'), /詳細図に使用できないSVG要素/],
+    [base.replace('</svg>', '<script>alert(1)</script></svg>'), /詳細図に使用できないSVG要素/],
+    [base.replace('</svg>', '<path marker-end="url(https:\/\/example.org/mark)"/></svg>'), /参照は同じSVG内/],
+  ]) {
+    writeFileSync(file, source);
+    const result = run('unsafe.html', ['--offline', '--detail-svg', file]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, error);
+    assert.equal(existsSync(join(dir, 'unsafe.html')), false);
+  }
 });
 
 test('renders both directions, the table, and a deterministic standalone document', chromiumTests, (t) => {

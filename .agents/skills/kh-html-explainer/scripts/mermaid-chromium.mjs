@@ -71,7 +71,7 @@ async function chromiumBinary() {
   throw new Error('Mermaidの描画にはChromeまたはChromiumが必要です。KH_HTML_EXPLAINER_CHROMIUM に実行ファイルを指定できます');
 }
 
-export async function withOfflineChromium(render) {
+export async function withOfflineChromium(render, generatedHtml) {
   const executable = await chromiumBinary();
   const profile = await mkdtemp(join(tmpdir(), 'kh-mermaid-'));
   const args = [
@@ -157,16 +157,19 @@ export async function withOfflineChromium(render) {
     await page('Page.setDocumentContent', {
       frameId: frameTree.frame.id,
       // Mermaid uses local inline styles while measuring the diagram. The final HTML has a stricter CSP.
-      html: '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
-        + 'content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><body></body>',
+      html: generatedHtml ?? ('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
+        + 'content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><body></body>'),
     });
     const evaluate = async expression => {
       const { result, exceptionDetails } = await page('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] ?? exceptionDetails.text);
       return result.value;
     };
-    const result = await render(evaluate);
-    if (resourceRequest) throw new Error('Mermaidの描画中にリソース読み込みが検出されました');
+    const setViewport = (width, height) => page('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 1, mobile: false,
+    });
+    const result = await render(evaluate, setViewport);
+    if (resourceRequest) throw new Error('描画中にリソース読み込みが検出されました');
     return result;
   } finally {
     clearTimeout(timer);
