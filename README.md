@@ -2,20 +2,43 @@
 
 技術解説・調査・比較のための個人用 Codex Skill。Markdown から、テーマと図を内包した単一の HTML を生成します。[サンプル原稿「HTTP キャッシュ再検証の設計ガイド」](examples/http-cache-validation.md)では、RFC を根拠に、処理フロー、方針の比較、HTTP の例、導入後の検証を説明しています。
 
-## Mac で生成する
+## Mac・Windows で生成する
 
-Node.js 22 以上を用意し、このリポジトリを Codex で開きます。下のサンプルにはMermaid図があるため、ChromeまたはChromiumを用意してください。
+Node.js 22 以上を用意し、このリポジトリを Codex で開きます。サンプルの描画には Mac では Chrome または Chromium、Windows では Chrome、Edge または Chromium を使います。どちらも同じ固定版の Mermaid で描画します。
 
 > $kh-html-explainer キャッシュ更新方式の比較を、日本語のHTML資料にしてください。処理フロー図と比較表を入れてください。
 
-Codex を介さず、同梱の変換器を直接呼び出せます。
+同梱の変換器を直接呼び出す場合は、リポジトリのルートで以下を実行します。初回の `npm ci` は依存パッケージを取得するため通常は通信が発生します。
+
+### Mac
 
 ```sh
 npm ci --ignore-scripts
 mkdir -p out
-node .agents/skills/kh-html-explainer/dist/render.mjs examples/http-cache-validation.md out/http-cache-validation.html
+node .agents/skills/kh-html-explainer/dist/render.mjs --offline --check examples/http-cache-validation.md out/http-cache-validation.html
 open out/http-cache-validation.html
 ```
+
+### Windows（PowerShell）
+
+```powershell
+npm.cmd ci --ignore-scripts
+New-Item -ItemType Directory -Force -Path out | Out-Null
+node .agents/skills/kh-html-explainer/dist/render.mjs --offline --check examples/http-cache-validation.md out/http-cache-validation.html
+if ($LASTEXITCODE -eq 0) { Invoke-Item out/http-cache-validation.html }
+```
+
+Windows では Program Files（x86 含む）とユーザーの Local AppData を、Chrome、Edge、Chromium の順で探します。標準の場所にない場合や Edge を優先する場合は、変換前に `$env:KH_HTML_EXPLAINER_CHROMIUM` にローカルの実行ファイルの絶対パスを設定します。例として、Edge が次の場所にある場合は以下を使えます。
+
+```powershell
+$env:KH_HTML_EXPLAINER_CHROMIUM = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+```
+
+**Windows の通信制御** — 一時プロファイルで起動したブラウザをローカルのパイプで操作します。描画ページの全 URL をブロックし、オフライン状態を確認してから原稿を渡します。通信制御の設定に失敗した場合や、描画ページでリソース要求を検出した場合は生成を中止します。管理者権限や Windows ファイアウォールの設定変更は不要です。
+
+ブラウザ自体のバックグラウンド通信は抑制しますが、Windows ではプロセス全体の通信遮断を保証できません。`--offline` は変換器による AWS 公式アイコン ZIP の取得を禁止する指定です。社内ポリシーでブラウザのリモートデバッグが禁止されている場合は、図の描画や `--check` が使えないことがあります。
+
+### 出力とインストール
 
 出力先の親ディレクトリを先に作ってください。既存ファイルへの上書きはエラーになります。別のリポジトリでも使う場合は `.agents/skills/kh-html-explainer` 一式を `~/.agents/skills/` に配置できます。[Codex の Skill 検出ルール](https://learn.chatgpt.com/docs/build-skills)
 
@@ -64,15 +87,15 @@ node .agents/skills/kh-html-explainer/dist/render.mjs --offline \
   examples/http-cache-overview.md out/http-cache-overview.html
 ```
 
-アイコン付きの主経路は、ラベルから同梱の線画を選びます。外部画像・フォント・アイコン API は使いません。概要図で明示された `aws:ID` は検証済みキャッシュだけを使います。本文の AWS 公式アイコンも含めて生成中の通信を禁止する場合は `--offline` を指定してください。
+アイコン付きの主経路は、ラベルから同梱の線画を選びます。外部画像・フォント・アイコン API は使いません。概要図で明示された `aws:ID` は検証済みキャッシュだけを使います。本文の AWS 公式アイコンもキャッシュだけで処理する場合は `--offline` を指定してください。
 
 ## AWS構成図
 
 [Mermaidのサンプル原稿](examples/aws-mermaid.md)には、マルチアカウントとECSの構成例があります。シンプルなAWS構成図では、サービス名とアイコンを白い枠に収め、外枠と入れ子を薄いグレーの濃淡で区別します。[環境別CodePipelineの例](examples/aws-codecommit-cicd.md)は、ブランチと対応するパイプラインを同じ高さに表示します。[従来の原稿サンプル](examples/aws-architecture-samples.md)にある `aws` や `sequence` も引き続き使えます。
 
-ガント以外の Mermaid 図には、リポジトリで初回に `npm ci --ignore-scripts` を実行します。これらの図の描画、静的 SVG の検証、`--check` には Chrome または Chromium が必要です。macOSではネットワーク遮断にOS標準の `sandbox-exec` を使います。Linux（x64/arm64）ではPython 3と `libseccomp.so.2` が必要です。Chromeの実行ファイルを指定する場合は `KH_HTML_EXPLAINER_CHROMIUM` を、Skillをホームにコピーした場合は `KH_HTML_EXPLAINER_MERMAID_DIR` にリポジトリの `node_modules/mermaid` の絶対パスを設定できます。
+ガント以外の Mermaid 図には、リポジトリで初回に `npm ci --ignore-scripts` を実行します。これらの図の描画、静的 SVG の検証、`--check` には Chrome、Chromium または Windows 版 Edge が必要です。macOS ではネットワーク遮断に OS 標準の `sandbox-exec` を使います。Linux（x64/arm64）では Python 3 と `libseccomp.so.2` が必要です。ブラウザの実行ファイルを指定する場合は `KH_HTML_EXPLAINER_CHROMIUM` を、Skill をホームにコピーした場合は `KH_HTML_EXPLAINER_MERMAID_DIR` にリポジトリの `node_modules/mermaid` の絶対パスを設定できます。
 
-Chromiumのサンドボックスを起動できない隔離済みのCloud環境では、`KH_HTML_EXPLAINER_CHROMIUM_NO_SANDBOX=1` を指定できます。OSのネットワーク遮断はこの設定でも有効です。
+Chromium のサンドボックスを起動できない隔離済みの Mac・Linux 環境では、`KH_HTML_EXPLAINER_CHROMIUM_NO_SANDBOX=1` を指定できます。OS のネットワーク遮断はこの設定でも有効です。Windows ではこの設定を無視し、ブラウザのサンドボックスを維持します。
 
 ```sh
 npm ci --ignore-scripts
@@ -82,7 +105,7 @@ node .agents/skills/kh-html-explainer/dist/render.mjs examples/aws-mermaid.md ou
 
 原稿に `icon: "aws:ecs"` などのアイコンIDを書くと、対応するAWS公式アイコンを使います。シンプルなAWS構成図では、ノードの対応サービス名からもアイコンを補います。アイコンが必要でキャッシュが空なら、`--offline` を付けずに変換すると `curl` が固定版の公式ZIP全体を取得します。SHA-256で検証したZIPをキャッシュし、次回以降はそのZIPを再利用します。出力HTMLに埋め込むのは使用したアイコンだけです。[AWS公式アイコン](https://aws.amazon.com/architecture/icons/)
 
-キャッシュ先はMacでは `~/Library/Caches/html-explainer`、Linuxでは `${XDG_CACHE_HOME:-~/.cache}/html-explainer` です。別の端末やCodex Cloudで通信を禁止する場合は、検証済みの `aws-architecture-icons-2026-07-31.zip` をその環境のキャッシュ先に置くか、保存先を `HTML_EXPLAINER_CACHE_DIR` で指定して `--offline` を付けます。必要なZIPがキャッシュにないときはエラーを表示します。完成HTMLには静的SVGが入り、ZIPのない環境でもオフラインで閲覧できます。
+キャッシュ先は Mac では `~/Library/Caches/html-explainer`、Linux・Windows では `${XDG_CACHE_HOME:-~/.cache}/html-explainer`（Windows の既定は `%USERPROFILE%\.cache\html-explainer`）です。別の端末や Codex Cloud でダウンロードを禁止する場合は、検証済みの `aws-architecture-icons-2026-07-31.zip` をその環境のキャッシュ先に置くか、保存先を `HTML_EXPLAINER_CACHE_DIR` で指定して `--offline` を付けます。必要な ZIP がキャッシュにないときはエラーを表示します。完成 HTML には静的 SVG が入り、ZIP のない環境でもオフラインで閲覧できます。
 
 ## 原稿とセキュリティ
 
@@ -90,7 +113,7 @@ node .agents/skills/kh-html-explainer/dist/render.mjs examples/aws-mermaid.md ou
 - 会社別の体制図は、`flowchart LR` の `accTitle` に「体制図」または「組織図」と書き、会社ごとに `subgraph` を使います。シンプルな指揮系統は、同じ大きさの枠に、階層ごとに左から横並びで表示します。[体制図のサンプル原稿](examples/project-team.md)
 - タイムラインにはMarkdownの表、ディレクトリツリーには入れ子のリストを使います。専用の見出しを添えた箇所だけをHTMLで装飾します。警告は引用、変更はunified diffで書きます。[各書式のサンプル原稿](examples/portable-components.md)
 - Markdown の生 HTML、外部画像、外部 CSS、外部フォント、入力由来の JavaScript の実行を防ぎます。外部 URL はテキストとして保持します。 `#top`／`#section-1` 形式のリンクは文書内で動作します。
-- 変換時に CSS と SVG をインライン化し、CSP は固定の CSS と操作用スクリプトのハッシュだけを許可します。閲覧とキャッシュ済みの変換はローカルで完結します。
+- 変換時に CSS と SVG をインライン化し、CSP は固定の CSS と操作用スクリプトのハッシュだけを許可します。完成した HTML の閲覧に通信は不要です。変換時の Windows の通信制御については上記の PowerShell の手順を参照してください。
 - UTF-8 と入力サイズ、図の構造と参照を検証します。HTML は変換成功後に書き出し、既存の出力先は保護します。
 - 概要・詳細の静的 SVG は各64 KiB、512要素までです。`title`、`desc`、`viewBox` を必須とし、許可した図形・属性だけを新しい SVG にコピーします。外部参照、画像、スクリプト、スタイル、イベント属性、DOCTYPE は拒否します。
 - 同じ原稿・同じ変換器・同じ Node/ICU 環境で、同じ内容の HTML が得られます。ガント以外のMermaid図は、生成時のChromiumのバージョンとシステムフォントも揃えてください。ファイル名、時刻、乱数は HTML に含めません。
@@ -99,7 +122,7 @@ node .agents/skills/kh-html-explainer/dist/render.mjs examples/aws-mermaid.md ou
 
 変換時に本文の長い文・段落をチェックし、段落または手順の開始行を標準エラーに出します。日本語の目安は説明45文字、番号付き手順35文字、段落6文です。英語などの語数で数える文章は、説明25語、番号付き手順20語が目安です。見出し、表、コード、図と確認欄の入力、URL、参考リンクの一覧は長さの対象から外します。
 
-`--check` を付けると、生成した HTML をネットワーク遮断下のブラウザで開き、PC幅1280pxと狭い幅390pxでページと概要図の横はみ出しを確認します。PC幅では図の文字サイズ、文字の枠外へのはみ出し、図や本文と一致する長い文、「必要に応じて」など判断条件が曖昧になりやすい表現も調べます。意味上の重複や判断の妥当性は、読者の立場で具体例を一つ当てはめて確認します。
+`--check` を付けると、生成した HTML をブラウザのオフライン設定を有効にしたページで開き、PC幅1280pxと狭い幅390pxでページと概要図の横はみ出しを確認します。PC幅では図の文字サイズ、文字の枠外へのはみ出し、図や本文と一致する長い文、「必要に応じて」など判断条件が曖昧になりやすい表現も調べます。意味上の重複や判断の妥当性は、読者の立場で具体例を一つ当てはめて確認します。
 
 警告だけなら文面を変えずにHTMLを生成し、標準出力には出力先のパスを表示します。1回の変換では最初の20件と残りの件数を表示します。
 
@@ -114,5 +137,12 @@ npm test
 `scripts/` の読みやすいソースを編集し、`dist/` の変換器とライセンス表記を再生成して Git に含めます。npm への接続は依存を取得するときにだけ必要です。変換器は markdown-it と Dagre をバンドルしています。
 
 Mermaidは `package-lock.json` で固定し、ガント以外のMermaid図の変換時にだけ読み込みます。バージョンを更新する場合は、`mermaid.mjs` のELKの間隔調整とサンプルの表示を確認します。Chromiumを用意した環境では `KH_HTML_EXPLAINER_TEST_MERMAID=1 npm test` でMermaid図の変換もテストします。
+
+Windows で実際のブラウザを使ってテストする場合は、PowerShell で次のように実行します。
+
+```powershell
+$env:KH_HTML_EXPLAINER_TEST_MERMAID = '1'
+npm.cmd test
+```
 
 Markdown に執筆を集中させる方針は [answer-me-with-html v0.6.2](https://github.com/QingYunA/answer-me-with-html/tree/v0.6.2) を参考にしました。変換処理、テーマ、図の入力形式はこのリポジトリで保守します。

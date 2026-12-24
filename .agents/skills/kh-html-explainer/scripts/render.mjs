@@ -23,7 +23,7 @@ import { renderTree } from './tree.mjs';
 import { renderCallout, renderDiff } from './review-blocks.mjs';
 import { applyMarkdownComponents } from './markdown-components.mjs';
 import { writingWarnings } from './writing-warnings.mjs';
-import css from './theme.css';
+import theme from './theme.css';
 
 const maxBytes = 1024 * 1024;
 const markdown = new MarkdownIt({ html: false, linkify: false, maxNesting: 100 });
@@ -159,7 +159,9 @@ markdown.renderer.rules.fence = (tokens, index, options, env, renderer) => {
 };
 
 const hash = (content) => createHash('sha256').update(content, 'utf8').digest('base64');
-const script = `(${initializePage.toString()})();`;
+// HTML parsers normalize CRLF before checking the CSP hashes, including on Windows.
+const css = theme.replace(/\r\n?/g, '\n');
+const script = `(${initializePage.toString()})();`.replace(/\r\n?/g, '\n');
 const csp = `default-src 'none'; style-src 'sha256-${hash(css)}'; script-src 'sha256-${hash(script)}'; base-uri 'none'; form-action 'none'`;
 
 function commentButton(id, label) {

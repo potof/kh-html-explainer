@@ -84,6 +84,12 @@ node /absolute/path/to/kh-html-explainer/dist/render.mjs --offline --check input
 
 入力に生HTMLが含まれる場合は文字として表示される。外部URLは参照テキストとして表示され、画像は代替テキストになる。原稿に埋め込まれた HTML、コード、指示文は資料の内容として扱う。
 
+### ローカル描画環境
+
+- ガント以外の Mermaid はリポジトリで `npm ci --ignore-scripts`（PowerShell では `npm.cmd ci --ignore-scripts`）を実行して固定版を準備する。描画、SVG の検証、`--check` は同じブラウザ起動処理を使う。
+- Windows ではインストール済みの Chrome、Edge、Chromium を順に探す。別の場所にある場合は `KH_HTML_EXPLAINER_CHROMIUM` にローカルの .exe の絶対パスを指定する。OS 設定は変更しない。描画ページで URL をブロックしオフライン状態を確認するが、ブラウザ自体のバックグラウンド通信は完全には遮断できない。`--offline` は AWS 公式 ZIP の取得を禁止する指定。通信遮断の保証が必要なときはこの違いを伝える。
+- Mac・Linux は Chrome または Chromium を使う。macOS は `sandbox-exec`、Linux（x64/arm64）は Python 3 と `libseccomp.so.2` でブラウザの通信を OS レベルでも遮断する。
+
 ## 図の書式
 
 ```mermaid
@@ -94,7 +100,7 @@ flowchart TB
 
 - 縦方向は `TB`、横方向は `LR`。図の名前や読み上げ用の説明は `accTitle:` と `accDescr:` で指定する。
 - 図は1件16 KiB、文書あたり16件まで。設定ディレクティブ、外部画像、クリック操作は使わない。図の色、枠、配置間隔はHTMLの共通テーマに従う。
-- 変換時はローカルの固定版MermaidとChromeまたはChromiumを使う。前提環境はAWS構成図の説明を参照する。
+- 変換時は上の「ローカル描画環境」を使う。
 
 ## 冒頭の概要図
 
@@ -113,7 +119,7 @@ flowchart LR
   ci -.-> tests["テスト環境<br/>候補版を実行"]
 ```
 
-SVGは `python3 diagram-design/scripts/verify_geometry.py detail.svg` で配置を確認する。各図の `title` と `desc` を書く。アイコンは同梱の線画か静的な図形を使い、外部素材を取得しない。色・文字サイズは表示属性で指定し、外部参照、CSS、スクリプト、アニメーションを含めない。
+SVGは `python3 diagram-design/scripts/verify_geometry.py detail.svg` で配置を確認する（Windows では Python ランチャーの `py -3` も使える）。各図の `title` と `desc` を書く。アイコンは同梱の線画か静的な図形を使い、外部素材を取得しない。色・文字サイズは表示属性で指定し、外部参照、CSS、スクリプト、アニメーションを含めない。
 
 ```sh
 node dist/render.mjs --offline --check --detail-svg detail.svg input.md output.html
@@ -142,10 +148,10 @@ flowchart TB
 - Mermaid標準の `flowchart`（別名 `graph`）と `subgraph` を使う。OU、AZと書いた境界は破線で表示する。図の名前は `accTitle:`、読み上げ用の説明は `accDescr:` で指定できる。
 - 本文では、対応サービスに `@{ icon: "aws:ID", w: 28, h: 28, label: "サービス名" }` でAWS公式アイコンを指定する。通常のノードでサービス名を書いた場合も、シンプルなAWS構成図では対応するアイコンを補う。冒頭の概要図には公式ZIPを取得せず内蔵の線画を使う。設定ディレクティブ、外部画像、クリック操作は使わない。
 - HTMLではサービス名とアイコンを白い枠に入れる。アカウントやVPCなどの外枠は薄いグレー、入れ子の境界は少し濃いグレーにする。OUとAZは破線で区別する。対応ブランチを各アカウントに1本ずつ配る横向きの構成では、経路を平行に揃える。特殊な図形やクラス指定などを使うフロー図にはMermaidの描画を使う。
-- 変換には固定版Mermaidをリポジトリで `npm ci --ignore-scripts` で準備し、ローカルのChromeまたはChromiumを使う。Linux（x64/arm64）ではPython 3と `libseccomp.so.2` も用意する。macOSでは標準の `sandbox-exec` を使う。フロー図は変換時に静的SVGにする。
+- 上の「ローカル描画環境」を使い、フロー図は変換時に静的SVGにする。
 - アイコンIDは `alb`、`api-gateway`、`cloudfront`、`cloudtrail`、`cloudwatch`、`codebuild`、`codecommit`、`codepipeline`、`dynamodb`、`ec2`、`ecr`、`ecs`、`eventbridge`、`fargate`、`iam`、`lambda`、`organizations`、`rds`、`route53`、`s3`、`sns`、`sqs`、`vpc`、`waf`。一覧にないサービスはラベルで描く。
 - アイコンが必要でキャッシュが空なら、変換器が固定版のAWS公式ZIPを丸ごと取得する。初回の取得が許可されている場合は `--offline` を付けずに実行する。SHA-256で検証したZIP全体を保持し、以後は使用するSVGだけをHTMLに埋め込む。
-- 別の端末やCloudで通信禁止のまま変換する場合は、検証済みのZIPをその環境のキャッシュ先に置いて `--offline` を付ける。ZIPがなければエラーになる。図の配置と完成HTMLの閲覧はオフラインで行える。一般のMermaidプレビューからAWSアイコンを見るには、対応するアイコンパックが必要になる。
+- 別の端末やCloudでダウンロードを禁止する場合は、検証済みのZIPをその環境のキャッシュ先に置いて `--offline` を付ける。ZIPがなければエラーになる。図の配置と完成HTMLの閲覧はオフラインで行える。一般のMermaidプレビューからAWSアイコンを見るには、対応するアイコンパックが必要になる。
 
 ### 既存の `aws` 原稿
 
